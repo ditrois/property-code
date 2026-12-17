@@ -1,0 +1,104 @@
+name: Property full application CI boundary
+
+'on':
+  pull_request:
+    branches: [main]
+  workflow_call:
+    inputs:
+      runtime-commit:
+        description: Exact runtime commit already prepared in the approved private runner's existing checkout.
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  caller-boundary:
+    name: Determine whether the private build is eligible
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.repository_id == '1494898489' &&
+      github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      run-private: ${{ steps.scope.outputs.run-private }}
+    steps:
+      - name: Classify the caller without checkout or credentials
+        id: scope
+        shell: bash
+        env:
+          CALLER_EVENT: ${{ github.event_name }}
+          CALLER_REPOSITORY: ${{ github.repository_id }}
+          CALLER_OWNER: ${{ github.repository_owner_id }}
+          CALLER_PRIVATE: ${{ github.event.repository.private }}
+          CALLER_REF: ${{ github.ref }}
+          RUNTIME_COMMIT: ${{ inputs.runtime-commit }}
+        run: |
+          set -euo pipefail
+          run_private=false
+          if [[ "$CALLER_PRIVATE" == true && "$CALLER_OWNER" == 101233630 && "$CALLER_REPOSITORY" == 1078603133 &&
+                "$CALLER_REF" == refs/heads/codex/property-full-verify-only && "$CALLER_EVENT" == push &&
+                "$RUNTIME_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            run_private=true
+          fi
+          printf 'run-private=%s\n' "$run_private" >> "$GITHUB_OUTPUT"
+          if [[ "$run_private" == false ]]; then
+            printf '%s\n' 'Public/unauthorized context: no private source, package, logs, or runner access.'
+          fi
+
+  full-application:
+    name: Full Property application build and suites
+    if: >-
+      github.event.repository.private == true &&
+      github.repository_owner_id == '101233630' &&
+      github.repository_id == '1078603133' &&
+      github.ref == 'refs/heads/codex/property-full-verify-only' &&
+      github.event_name == 'push'
+    # Repository-scoped private runner only. Never grant this label or the
+    # controller's existing checkout to a public or organisation-wide runner.
+    runs-on: [self-hosted, linux, x64, property-full-ci-sealed]
+    timeout-minutes: 110
+    steps:
+      - name: Build application and run Feature, Browser, and Automation offline
+        shell: bash
+        env:
+          CALLER_REPOSITORY_ID: ${{ github.repository_id }}
+          CALLER_RUN_ID: ${{ github.run_id }}
+          CALLER_RUN_ATTEMPT: ${{ github.run_attempt }}
+          RUNTIME_COMMIT: ${{ inputs.runtime-commit }}
+        run: |
+          set -euo pipefail
+          [[ "$CALLER_REPOSITORY_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$CALLER_RUN_ID" =~ ^[1-9][0-9]*$ && "$CALLER_RUN_ATTEMPT" == 1 ]]
+          [[ "$RUNTIME_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          driver=/opt/property-ci/bin/verify-full-application
+          [[ -f "$driver" && ! -L "$driver" && -x "$driver" ]]
+          [[ "$(stat -c %u "$driver")" == 0 && "$(stat -c %a "$driver")" == 755 ]]
+          # This trusted driver validates an independent single-use controller
+          # pin, the private repo ID and the exact existing source tree before
+          # running with only synthetic SQLite and no integration network.
+          # It accepts no source path, shell command or secrets from this job.
+          env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "$driver" "$CALLER_REPOSITORY_ID" "$CALLER_RUN_ID" "$CALLER_RUN_ATTEMPT" "$RUNTIME_COMMIT"
+
+  prove-public-isolation:
+    name: Verify public PR cannot run the private build
+    needs: [caller-boundary, full-application]
+    if: >-
+      always() &&
+      github.event_name == 'pull_request' &&
+      github.event.repository.private == false &&
+      github.repository_id == '1494898489'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require private runtime job to be skipped
+        shell: bash
+        env:
+          POLICY_RESULT: ${{ needs.caller-boundary.result }}
+          PRIVATE_ALLOWED: ${{ needs.caller-boundary.outputs.run-private }}
+          FULL_BUILD_RESULT: ${{ needs.full-application.result }}
+        run: |
+          set -euo pipefail
+          [[ "$POLICY_RESULT" == success && "$PRIVATE_ALLOWED" == false && "$FULL_BUILD_RESULT" == skipped ]]
+          printf '%s\n' '{"public_boundary_verified":true,"full_application_executed":false,"deploy_allowed":false}'

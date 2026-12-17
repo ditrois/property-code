@@ -1,0 +1,15 @@
+{
+  "tasks": [
+    {
+      "id": "synthetic.daily-review",
+      "repository": "example-build-fixtures/synthetic-issues",
+      "kind": "template",
+      "enabled": true,
+      "schedules": ["0 0 * * *"],
+      "title": "Synthetic review — {{date}}",
+      "body_template": "admin/synthetic-review.md",
+      "labels": ["fixture-only"],
+      "assignees": []
+    }
+  ]
+}

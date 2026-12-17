@@ -1,21 +1,41 @@
-# Property catalogue preview
+# Property generic code and synthetic application checks
 
-This is a read-only synthetic catalogue for reviewing the Property public
-source boundary. It is not the production application, an open-source
-license grant, or a drop-in replacement for the private repository.
+The generic code in this public repository is MIT licensed. Dependency and
+asset licenses remain separate; see `THIRD_PARTY_NOTICES.md` in the generic module.
+This is **not** the complete operating Property website or a production release.
+Private policies, account routing, operating ledgers, templates, credentials,
+original media, and the original private history are not included.
 
-- The catalogue uses a minimal read model plus synthetic in-memory SQLite.
-  Staff accounts, operational model hooks, private integrations, migrations,
-  media, credentials, schedulers, and dashboard routes are not included.
-- Tests cover list and detail visibility, legacy IDs, hidden prices, the
-  sitemap, HTTP write rejection, SQLite write rejection, and blocked network.
-- Assets are neutral Blade templates with inline SVG/CSS. This code remains
-  proprietary; dependencies retain their own licenses and notices.
-- Install with `composer install --no-dev --no-interaction --no-scripts --no-plugins`.
-  Then run `sh scripts/source-preview-smoke-linux.sh` in a disposable Linux
-  environment or `bash scripts/source-preview-smoke-macos.sh` on macOS.
-  Dependency retrieval is separate from application execution, which is offline.
-- CI is GitHub-hosted and test-only. It has read-only permission, no secrets,
-  no self-hosted runner, and no deployment or artifact upload.
+## Two independent checks
 
-This preview must not be represented as the full Property website.
+- The existing root catalogue preview remains a read-only synthetic application.
+  Its existing hosted CI and offline list/detail checks remain intact.
+- `packages/generic-application` contains the reviewed generic application slice:
+  resource forms, six generic staff pages, synthetic scheduler/Buffer adapters,
+  local media and signed-preview checks. Its own hosted CI installs public
+  locked dependencies, builds assets, then blocks network access for application
+  execution. No real issues, social posts, or provider requests are sent.
+
+The synthetic adapters deliberately do not implement private operating policy.
+Passing this public job is **not** evidence that the complete private application
+was built or that live weekly/monthly schedules and third-party delivery work.
+Four operational pages and six operating command branches remain private.
+
+## CI boundary
+
+The existing private-build boundary workflow is unchanged. The private job must
+remain skipped on a public PR; the public isolation assertion checks that result.
+The new generic job uses only a GitHub-hosted runner with read-only contents,
+no inherited secrets, OIDC, deployment environment, self-hosted access or uploads.
+No deployment or production activation is authorized by these changes.
+
+## Local dependency retrieval versus execution
+
+Root preview: install its locked dependencies without plugins/scripts, then use
+the existing `scripts/source-preview-smoke-linux.sh` or macOS equivalent.
+
+Generic slice: install Composer/npm dependencies within `packages/generic-application`
+with plugins/scripts disabled. `build/build-assets.mjs` writes only to a supplied
+empty generated-assets directory; `build/ci-linux.sh` executes the checks on Linux
+with network isolation and a read-only module. Runtime data is synthetic SQLite,
+temporary local storage, and fake integration transports only.

@@ -1,0 +1,56 @@
+name: Generic application slice CI
+
+'on':
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  generic-application:
+    name: Build and test the public synthetic application slice
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: packages/generic-application
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, pdo_sqlite, sqlite3, gd, zip, intl, exif, bcmath
+          tools: composer:2.10.3
+          coverage: none
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install the synthetic media probe tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y ffmpeg
+          command -v ffmpeg
+          command -v ffprobe
+      - name: Verify the source and install locked public dependencies
+        run: |
+          php build/verify-source.php
+          composer validate --strict --no-plugins --no-scripts
+          composer audit --locked --no-plugins --no-scripts
+          composer install --no-plugins --no-scripts --no-interaction --prefer-dist --no-progress
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=moderate
+      - name: Build assets without private environments
+        shell: bash
+        run: |
+          set -euo pipefail
+          assets=$(mktemp -d "$RUNNER_TEMP/property-generic-assets.XXXXXX")
+          env -i PATH="$PATH" node build/build-assets.mjs "$assets"
+          printf 'GENERIC_ASSETS=%s\n' "$assets" >> "$GITHUB_ENV"
+      - name: Run synthetic checks in a network-isolated read-only module
+        shell: bash
+        run: bash build/ci-linux.sh "$GENERIC_ASSETS"

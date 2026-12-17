@@ -1,0 +1,1 @@
+<livewire:people-comments :record="$record" />
